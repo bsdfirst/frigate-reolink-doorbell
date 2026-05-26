@@ -1,0 +1,103 @@
+# ---------------------------------------------------------------------------
+# Sample Frigate camera configuration for the reolink-doorbell RTSP path
+# published by this stack. Drop this into your existing Frigate config.yml
+# under the `cameras:` key (or merge with what is already there).
+#
+# It is deliberately minimal: it shows how to point Frigate at the stream
+# and the single design decision that matters - we publish only ONE stream
+# and let Frigate handle the detect-resolution downscale.
+# ---------------------------------------------------------------------------
+
+cameras:
+  reolink_doorbell:
+
+    # --- INPUT ------------------------------------------------------------
+    #
+    # Single RTSP input, used for BOTH record and detect roles.
+    #
+    # Why one stream instead of two:
+    # The doorbell only ever uploads one fragmented-mp4 clip per event, so
+    # there is no "substream" available at the source. We could re-encode
+    # twice on the ingest side (one full-res, one downscaled detect feed),
+    # but Frigate already downscales internally for detection - doing the
+    # same work in ffmpeg on the same host buys nothing. So we publish a
+    # single full-resolution stream from MediaMTX and let Frigate downscale
+    # it to whatever `detect.width` / `detect.height` is set below. The
+    # detect stream is also what drives Frigate's thumbnails and the event
+    # search / review previews, so they all come from the same source.
+    #
+    # `preset-rtsp-restream` forces RTSP-over-TCP, which is required - the
+    # stream is full-resolution (2048x2048 by default) and UDP loses
+    # packets on anything but a perfect LAN.
+    ffmpeg:
+      inputs:
+        - path: rtsp://reolink-mediamtx:8554/reolink_doorbell
+          input_args: preset-rtsp-restream
+          roles:
+            - record
+            - detect
+
+    # --- DETECTION --------------------------------------------------------
+    #
+    # detect.width / .height is the resolution Frigate downscales each
+    # frame to before running its motion-detection pass. When motion is
+    # found, Frigate crops a region around it and feeds that crop into
+    # the object detector model, which itself has a fixed input size
+    # (320x320 for the default TFLite CPU / Coral SSD-MobileNet, 640x640
+    # for some YOLO variants). So this value is a CPU-vs-detail knob:
+    # bigger sees smaller / more distant objects but costs more CPU
+    # per frame; smaller is cheaper but risks missing things in the
+    # background.
+    #
+    # 640x640 is a good default for a 1:1 doorbell view - the things you
+    # care about (people, packages) are very close to the camera and
+    # fill a meaningful fraction of the frame, so there is no need for
+    # a higher detect canvas. Increase it (e.g. 1280x1280) if you find
+    # something genuinely small is being missed.
+    detect:
+      enabled: true
+      width: 640
+      height: 640
+      fps: 5
+
+    # --- RECORD -----------------------------------------------------------
+    #
+    # Record the full-resolution stream. Because the publisher only emits
+    # video while the camera is actively uploading, the on-disk recording
+    # will be dominated by the OFFLINE card between events - keep retention
+    # short, or set `record.retain.mode: motion` so the OFFLINE stretches
+    # get pruned.
+    record:
+      enabled: true
+      retain:
+        days: 7
+        mode: motion
+      alerts:
+        retain:
+          days: 30
+      detections:
+        retain:
+          days: 30
+
+    # --- SNAPSHOTS --------------------------------------------------------
+    snapshots:
+      enabled: true
+      retain:
+        default: 14
+
+    # --- OBJECTS ----------------------------------------------------------
+    #
+    # Doorbell views see people, packages, and the occasional vehicle in
+    # the driveway. Trim to taste.
+    objects:
+      track:
+        - person
+        - package
+        - car
+
+    # --- MOTION (optional) -----------------------------------------------
+    #
+    # Because the stream only carries video during real motion events, the
+    # whole frame is effectively "motion" the moment a clip arrives. You
+    # can leave motion detection at defaults; tuning masks here is rarely
+    # worth it.

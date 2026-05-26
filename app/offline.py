@@ -1,6 +1,13 @@
-"""Generate the OFFLINE placeholder card at container startup, using the
-same geometry/codec parameters as the re-encode path so the MediaMTX splice
-between card and injected clip is exact."""
+"""Generate the OFFLINE placeholder card at container startup.
+
+The card uses the same geometry and H.264 parameters as the re-encode
+path so that MediaMTX can splice between the looping card and an
+injected clip without re-encoding. Generation always uses software
+libx264 regardless of HWACCEL: this is a one-off cost on a four-second
+clip at container start, so the small wall-clock saving from VAAPI is
+not worth the extra startup-path complexity (and avoids needing
+/dev/dri at boot for installs that only later choose to enable VAAPI).
+"""
 
 import os
 import logging
@@ -41,5 +48,4 @@ def ensure_offline_card():
     log.info("generating offline card: %s", " ".join(cmd))
     subprocess.run(cmd, check=True)
     os.rename(tmp, path)  # atomic move into place
-    subprocess.run(cmd, check=True)
     log.info("offline card ready: %s", path)

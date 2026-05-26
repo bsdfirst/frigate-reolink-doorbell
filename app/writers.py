@@ -5,8 +5,23 @@ pyftpdlib's data channel writes to whatever open() returns, using only
 .write(chunk), .close(), .closed, .name.
 
 Mp4PipeWriter feeds an uploaded fragmented-mp4 into ffmpeg via a bounded
-buffer drained by a feeder thread, decoupling FTP receive from ffmpeg's
-(-re paced) consumption. NullWriter discards (non-mp4 uploads).
+buffer drained by a feeder thread. The buffer is load-bearing: an FTP
+upload over LAN arrives much faster than real time, while ffmpeg is
+paced at real time (-re). Buffering decouples them so the FTP transfer
+completes promptly - the camera is not held open for the duration of
+the clip - without letting ingest run unboundedly far ahead of ffmpeg.
+Two invariants govern the buffer:
+
+  - BUFFER_MAX_BYTES caps it. When full, .write() blocks, TCP
+    back-pressure reaches the camera, and the camera is throttled
+    rather than the buffer growing without bound.
+  - PREFILL_BYTES of data are accumulated before ffmpeg is spawned,
+    giving ffmpeg slack so a later momentary gap in FTP supply does
+    not immediately starve it.
+
+See config.py for tuning these.
+
+NullWriter discards bytes (non-mp4 uploads).
 """
 
 import os

@@ -7,9 +7,11 @@
 #
 # For the concat to work without re-encoding, offline.mp4 and the published
 # stream must share codec parameters. With the ingest server in 'reencode'
-# mode, the published stream is H.264 high / level 5.0 / GOP 30 plus the
-# camera's AAC audio - so offline.mp4 must be generated to match (see
-# generate-offline.sh).
+# mode, the published stream is H.264 at the OUT_* parameters from
+# docker-compose, plus the camera's AAC audio - so offline.mp4 must be
+# generated to match. The ingest container does this at startup via
+# app/offline.py and shares the file with this container via a Docker
+# volume; nothing external needs to run.
 
 logLevel: info
 
