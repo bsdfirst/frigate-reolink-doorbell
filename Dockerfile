@@ -29,7 +29,7 @@
 #     extra surface area for a workload that already runs comfortably
 #     on VAAPI or modern-CPU software encoding.
 
-FROM python:3.12-slim
+FROM python:3-slim
 
 RUN echo "deb http://deb.debian.org/debian trixie main non-free non-free-firmware" \
       > /etc/apt/sources.list.d/nonfree.list \
